@@ -1,0 +1,23 @@
+# 依赖
+node_modules/
+
+# 构建产物
+dist/
+dist_check/
+/release/*
+!/release/更新记录.md
+
+# 归档与本地截图（体积大，不进仓库；exe 走 GitHub Releases）
+历史版本/
+预览截图/
+备份_*/
+*.exe
+*.asar
+/shot-*.png
+/line-zoom.png
+
+# 本地杂项
+src/style.css.bak
+*.log
+.DS_Store
+Thumbs.db
