@@ -66,7 +66,13 @@ const storeApi = all
       // 单字段写入：数组 / 对象 / 字符串（theme、motion、bgsvg 传字符串）
       set: (key, value) => ipcRenderer.send('store:set', { key, value }),
       flush: () => ipcRenderer.send('store:flush'),
-      backup: () => ipcRenderer.invoke('store:backup')
+      backup: () => ipcRenderer.invoke('store:backup'),
+      // 外部（API / MCP）改了数据后，主进程推新数据过来
+      onChanged: (cb) => {
+        const handler = (_e, payload) => { try { cb(payload) } catch (err) { console.error('[store] onChanged 处理失败', err) } }
+        ipcRenderer.on('store:changed', handler)
+        return () => ipcRenderer.removeListener('store:changed', handler)
+      }
     }
   : null // 迁移失败时保持 null，渲染层自动退回 localStorage
 

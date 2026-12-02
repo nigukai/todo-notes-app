@@ -812,6 +812,28 @@ function App() {
     return () => window.removeEventListener('beforeunload', onLeave)
   }, [])
 
+  // L1：外部（HTTP API / MCP）改了数据后，主进程推送最新数据，这里同步到界面
+  useEffect(() => {
+    if (!NATIVE_STORE || typeof NATIVE_STORE.onChanged !== 'function') return undefined
+    const off = NATIVE_STORE.onChanged(payload => {
+      const d = payload && payload.data
+      if (!d) return
+      if (Array.isArray(d.todos)) setTodos(d.todos)
+      if (Array.isArray(d.projects)) setProjects(d.projects)
+      if (Array.isArray(d.schedules)) setSchedules(d.schedules)
+      if (Array.isArray(d.notes)) setNotes(d.notes)
+      if (Array.isArray(d.skins)) setSkins(d.skins)
+      if (typeof d.theme === 'string' && d.theme) setTheme(d.theme)
+      if (typeof d.motion === 'string' && d.motion) setMotion(d.motion)
+      if (d.custom && typeof d.custom === 'object') {
+        setCustom({ ...DEFAULT_CUSTOM, ...d.custom, bgCode: d.bgsvg || d.custom.bgCode || '' })
+      } else if (typeof d.bgsvg === 'string') {
+        setCustom(prev => ({ ...prev, bgCode: d.bgsvg }))
+      }
+    })
+    return off
+  }, [])
+
   useEffect(() => {
     const id = setInterval(() => {
       if (!newTodoCreatedAtTouched) setNewTodoCreatedAt(nowStr())

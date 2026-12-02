@@ -1,6 +1,6 @@
 {
   "name": "todo-notes-app",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "待办管理与便签",
   "author": "Hermes",
   "main": "electron/main.js",

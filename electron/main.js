@@ -1,12 +1,24 @@
 const { app, BrowserWindow, Tray, Menu, nativeImage, session, dialog, Notification, ipcMain } = require('electron')
 const path = require('path')
 const { createStore } = require('./store')
+const { createApi } = require('./api')
 
 let mainWindow = null
 const TITLEBAR_H = 36   // 与 style.css 的 --titlebar-h 保持一致
 let tray = null
 let isQuitting = false
 let store = null        // L4：data.json 存储层（userData 下）
+let api = null          // L1：本地 HTTP 接口（127.0.0.1）
+
+// 把主进程的最新数据推给界面（外部通过 API 改动后调用）
+function broadcastStore (reason) {
+  try {
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    mainWindow.webContents.send('store:changed', { data: store.all, reason: reason || '' })
+  } catch (e) {
+    console.error('广播数据变更失败:', e)
+  }
+}
 
 function showWindow () {
   if (!mainWindow) return
@@ -81,6 +93,15 @@ app.whenReady().then(() => {
 
   createWindow()
   createTray()
+
+  // L1：本地 HTTP 接口（配置见 userData/api.json，token 见 api.token）
+  api = createApi({
+    store,
+    dir: app.getPath('userData'),
+    version: app.getVersion(),
+    onChange: broadcastStore
+  })
+  api.start()
 
   // ── L4 存储 IPC ────────────────────────────────────────
   // 同步取全量：preload 在页面加载前拿到数据，渲染层照旧同步初始化（无需 loading 态）
@@ -178,6 +199,7 @@ app.on('window-all-closed', () => {})
 
 app.on('before-quit', () => {
   isQuitting = true
+  try { if (api) api.stop() } catch (e) { console.error('关闭 API 失败:', e) }
   // 退出前强制落盘，避免防抖窗口内的最后一次改动丢失
   try { if (store) store.flush() } catch (e) { console.error('退出前落盘失败:', e) }
 })
