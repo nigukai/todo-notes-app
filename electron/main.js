@@ -1,10 +1,12 @@
 const { app, BrowserWindow, Tray, Menu, nativeImage, session, dialog, Notification, ipcMain } = require('electron')
 const path = require('path')
+const { createStore } = require('./store')
 
 let mainWindow = null
 const TITLEBAR_H = 36   // 与 style.css 的 --titlebar-h 保持一致
 let tray = null
 let isQuitting = false
+let store = null        // L4：data.json 存储层（userData 下）
 
 function showWindow () {
   if (!mainWindow) return
@@ -74,8 +76,54 @@ function createTray () {
 }
 
 app.whenReady().then(() => {
+  // L4：初始化 data.json 存储层（userData = %APPDATA%\todo-notes-app）
+  store = createStore(app.getPath('userData'))
+
   createWindow()
   createTray()
+
+  // ── L4 存储 IPC ────────────────────────────────────────
+  // 同步取全量：preload 在页面加载前拿到数据，渲染层照旧同步初始化（无需 loading 态）
+  ipcMain.on('store:all', (event) => {
+    event.returnValue = {
+      data: store.all,
+      needsMigration: store.needsMigration,
+      schemaVersion: 1,
+      version: app.getVersion(),
+      paths: store.paths
+    }
+  })
+
+  // 渲染层保存单个字段（主进程 400ms 防抖后原子落盘）
+  ipcMain.on('store:set', (event, payload) => {
+    try {
+      if (!payload || typeof payload !== 'object') return
+      store.set(payload.key, payload.value)
+    } catch (e) {
+      console.error('store:set 失败:', e)
+    }
+  })
+
+  // 退出/隐藏前强制落盘
+  ipcMain.on('store:flush', () => {
+    try { store.flush() } catch (e) { console.error('store:flush 失败:', e) }
+  })
+
+  // 迁移：preload 把旧 localStorage 的 9 个键一次性交上来
+  ipcMain.on('store:import', (event, payload) => {
+    try {
+      const res = store.importAll(payload && payload.payload, (payload && payload.reason) || 'import')
+      console.log('[store] 迁移结果:', res.ok ? 'ok' : 'fail',
+        '| 写入字段:', (res.filled || []).join(','), '| 条数:', JSON.stringify(res.counts || {}))
+      event.returnValue = { ok: res.ok, data: store.all, counts: res.counts, filled: res.filled, error: res.error }
+    } catch (e) {
+      console.error('store:import 失败:', e)
+      event.returnValue = { ok: false, error: e.message }
+    }
+  })
+
+  // 手动备份（预留给后续的 API / 设置项）
+  ipcMain.handle('store:backup', () => store.backup('manual'))
 
   // 标题栏按钮配色：渲染进程切换家族后同步（仅接受十六进制颜色，其余忽略）
   const HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
@@ -128,4 +176,8 @@ app.whenReady().then(() => {
 // 关闭所有窗口时不退出，保持托盘/任务栏后台运行
 app.on('window-all-closed', () => {})
 
-app.on('before-quit', () => { isQuitting = true })
+app.on('before-quit', () => {
+  isQuitting = true
+  // 退出前强制落盘，避免防抖窗口内的最后一次改动丢失
+  try { if (store) store.flush() } catch (e) { console.error('退出前落盘失败:', e) }
+})

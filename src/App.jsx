@@ -12,6 +12,56 @@ const BG_SVG_STORAGE_KEY = 'todo_notes_app_bgsvg'
 const PROJECT_STORAGE_KEY = 'todo_notes_app_projects'
 const BG_SVG_MAX = 400 * 1024 // 导入 SVG 上限 400 KB
 
+// ══ L4 存储适配层 ══════════════════════════════════════════
+// Electron：读写主进程的 data.json（唯一真源，preload 已同步注入全量）
+// 浏览器(dev)：退回 localStorage，网页端流程完全不变
+const NATIVE_STORE = (typeof window !== 'undefined' && window.electronAPI && window.electronAPI.store) || null
+const LS_FIELD = {}
+LS_FIELD[TODO_STORAGE_KEY] = 'todos'
+LS_FIELD[PROJECT_STORAGE_KEY] = 'projects'
+LS_FIELD[SCHEDULE_STORAGE_KEY] = 'schedules'
+LS_FIELD[NOTE_STORAGE_KEY] = 'notes'
+LS_FIELD[SKINS_STORAGE_KEY] = 'skins'
+LS_FIELD[THEME_STORAGE_KEY] = 'theme'
+LS_FIELD[MOTION_STORAGE_KEY] = 'motion'
+LS_FIELD[CUSTOM_STORAGE_KEY] = 'custom'
+LS_FIELD[BG_SVG_STORAGE_KEY] = 'bgsvg'
+
+const storage = {
+  /** 返回值形态与 localStorage.getItem 一致：数组/对象给 JSON 字符串，裸字符串原样返回 */
+  get (key) {
+    if (NATIVE_STORE && NATIVE_STORE.all) {
+      const v = NATIVE_STORE.all[LS_FIELD[key]]
+      if (v === undefined || v === null) return null
+      if (typeof v === 'string') return v
+      try { return JSON.stringify(v) } catch (e) { return null }
+    }
+    return window.localStorage.getItem(key)
+  },
+  set (key, value) {
+    if (NATIVE_STORE && NATIVE_STORE.all) {
+      let v = value
+      if (typeof value === 'string') {
+        const t = value.trim()
+        if (t.startsWith('[') || t.startsWith('{')) {
+          try { v = JSON.parse(value) } catch (e) { v = value }
+        }
+      }
+      NATIVE_STORE.set(LS_FIELD[key], v)
+      return
+    }
+    window.localStorage.setItem(key, value)
+  },
+  remove (key) {
+    if (NATIVE_STORE && NATIVE_STORE.all) {
+      NATIVE_STORE.set(LS_FIELD[key], null)
+      return
+    }
+    window.localStorage.removeItem(key)
+  }
+}
+
+
 // ── 项目记录：字段定义（导入 / 导出 / 表格列共用的唯一来源） ──
 const PROJECT_FIELDS = [
   { key: 'customer', label: '客户', wch: 22 },
@@ -546,19 +596,19 @@ function App() {
   const [activeTab, setActiveTab] = useState('todo')
 
   const [todos, setTodos] = useState(() => {
-    const saved = localStorage.getItem(TODO_STORAGE_KEY)
+    const saved = storage.get(TODO_STORAGE_KEY)
     return saved ? JSON.parse(saved) : []
   })
 
   const [notes, setNotes] = useState(() => {
-    const saved = localStorage.getItem(NOTE_STORAGE_KEY)
+    const saved = storage.get(NOTE_STORAGE_KEY)
     return saved ? JSON.parse(saved) : []
   })
 
   // ── 项目记录 ──────────────────────────────────────────────
   const [projects, setProjects] = useState(() => {
     try {
-      const saved = localStorage.getItem(PROJECT_STORAGE_KEY)
+      const saved = storage.get(PROJECT_STORAGE_KEY)
       return saved ? JSON.parse(saved) : []
     } catch (e) {
       return []
@@ -616,7 +666,7 @@ function App() {
 
   // 日程
   const [schedules, setSchedules] = useState(() => {
-    const saved = localStorage.getItem(SCHEDULE_STORAGE_KEY)
+    const saved = storage.get(SCHEDULE_STORAGE_KEY)
     return saved ? JSON.parse(saved) : []
   })
   const [scheduleTitle, setScheduleTitle] = useState('')
@@ -644,7 +694,7 @@ function App() {
   // 动效偏好（应用内独立开关，不受 Windows「减少动效」影响）
   const [motion, setMotion] = useState(() => {
     try {
-      return localStorage.getItem(MOTION_STORAGE_KEY) || 'auto'
+      return storage.get(MOTION_STORAGE_KEY) || 'auto'
     } catch (e) {
       return 'auto'
     }
@@ -653,7 +703,7 @@ function App() {
   // 家族风格（全部 maximal 档位）
   const [theme, setTheme] = useState(() => {
     try {
-      return localStorage.getItem(THEME_STORAGE_KEY) || 'ark'
+      return storage.get(THEME_STORAGE_KEY) || 'ark'
     } catch (e) {
       return 'ark'
     }
@@ -662,8 +712,8 @@ function App() {
   // 自定义皮肤：当前配置（配色 / 背景 / 动效 / 形态 / 字体）
   const [custom, setCustom] = useState(() => {
     try {
-      const raw = localStorage.getItem(CUSTOM_STORAGE_KEY)
-      const svg = localStorage.getItem(BG_SVG_STORAGE_KEY) || ''
+      const raw = storage.get(CUSTOM_STORAGE_KEY)
+      const svg = storage.get(BG_SVG_STORAGE_KEY) || ''
       if (raw) {
         const parsed = JSON.parse(raw) || {}
         const merged = { ...DEFAULT_CUSTOM, ...parsed, bgCode: svg || parsed.bgCode || '' }
@@ -689,8 +739,8 @@ function App() {
   // SVG 源码单独持久化（可能几百 KB，不跟配色一起写）
   useEffect(() => {
     try {
-      if (custom.bgCode) localStorage.setItem(BG_SVG_STORAGE_KEY, custom.bgCode)
-      else localStorage.removeItem(BG_SVG_STORAGE_KEY)
+      if (custom.bgCode) storage.set(BG_SVG_STORAGE_KEY, custom.bgCode)
+      else storage.remove(BG_SVG_STORAGE_KEY)
     } catch (e) {
       showAlert('背景图案太大，浏览器存不下了 —— 请换一个更小的 SVG')
     }
@@ -699,7 +749,7 @@ function App() {
   // 已保存的皮肤（可多套、可命名）
   const [skins, setSkins] = useState(() => {
     try {
-      const raw = localStorage.getItem(SKINS_STORAGE_KEY)
+      const raw = storage.get(SKINS_STORAGE_KEY)
       if (raw) {
         const arr = JSON.parse(raw)
         if (Array.isArray(arr)) return arr
@@ -729,21 +779,21 @@ function App() {
   const leavingRef = useRef(null)
 
   useEffect(() => {
-    localStorage.setItem(TODO_STORAGE_KEY, JSON.stringify(todos))
+    storage.set(TODO_STORAGE_KEY, JSON.stringify(todos))
   }, [todos])
 
   useEffect(() => {
-    localStorage.setItem(NOTE_STORAGE_KEY, JSON.stringify(notes))
+    storage.set(NOTE_STORAGE_KEY, JSON.stringify(notes))
   }, [notes])
 
   useEffect(() => {
     try {
-      localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify(projects))
+      storage.set(PROJECT_STORAGE_KEY, JSON.stringify(projects))
     } catch (e) {}
   }, [projects])
 
   useEffect(() => {
-    localStorage.setItem(SCHEDULE_STORAGE_KEY, JSON.stringify(schedules))
+    storage.set(SCHEDULE_STORAGE_KEY, JSON.stringify(schedules))
   }, [schedules])
 
   // 日期闪屏：短暂高亮后自动清除
@@ -754,6 +804,14 @@ function App() {
   }, [flashCalDate])
 
   // 新增/完成栏 + 日历日程栏的默认时间实时跟随当前时钟（用户未手动改时才刷新）
+  // L4：页面卸载前把防抖窗口里的改动强制落盘
+  useEffect(() => {
+    if (!NATIVE_STORE || typeof NATIVE_STORE.flush !== 'function') return undefined
+    const onLeave = () => { try { NATIVE_STORE.flush() } catch (e) {} }
+    window.addEventListener('beforeunload', onLeave)
+    return () => window.removeEventListener('beforeunload', onLeave)
+  }, [])
+
   useEffect(() => {
     const id = setInterval(() => {
       if (!newTodoCreatedAtTouched) setNewTodoCreatedAt(nowStr())
@@ -772,7 +830,7 @@ function App() {
   // 动效偏好：同步到 <html data-motion> 并持久化（换电脑也能记住）
   useEffect(() => {
     try {
-      localStorage.setItem(MOTION_STORAGE_KEY, motion)
+      storage.set(MOTION_STORAGE_KEY, motion)
     } catch (e) {}
     document.documentElement.setAttribute('data-motion', motion)
   }, [motion])
@@ -781,10 +839,10 @@ function App() {
   // 预设家族 → 背景/动效/形态三维全部对齐到该家族；自定义 → 各维度独立取值
   useEffect(() => {
     try {
-      localStorage.setItem(THEME_STORAGE_KEY, theme)
+      storage.set(THEME_STORAGE_KEY, theme)
       // bgCode（可能几百 KB）单独存，这里不跟着一起写
       const { bgCode, ...rest } = custom
-      localStorage.setItem(CUSTOM_STORAGE_KEY, JSON.stringify(rest))
+      storage.set(CUSTOM_STORAGE_KEY, JSON.stringify(rest))
     } catch (e) {}
     const root = document.documentElement
     const isCustom = theme === 'custom'
@@ -2068,7 +2126,7 @@ function App() {
     setSkins(next)
     setSkinName('')
     try {
-      localStorage.setItem(SKINS_STORAGE_KEY, JSON.stringify(next))
+      storage.set(SKINS_STORAGE_KEY, JSON.stringify(next))
     } catch (e) {}
   }
 
@@ -2082,7 +2140,7 @@ function App() {
       const next = skins.filter(x => x.id !== id)
       setSkins(next)
       try {
-        localStorage.setItem(SKINS_STORAGE_KEY, JSON.stringify(next))
+        storage.set(SKINS_STORAGE_KEY, JSON.stringify(next))
       } catch (e) {}
     })
   }
