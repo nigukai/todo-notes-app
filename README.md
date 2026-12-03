@@ -20,7 +20,7 @@
 ## 本地接口 & AI 工具
 
 - 应用从 **v2.5.0** 起内置本地接口：`127.0.0.1:7788`（开关与端口见数据目录的 `api.json`，令牌见 `api.token`）
-- 希望 AI 直接读写待办？用配套的独立项目 **[todo-notes-mcp](https://github.com/nigukai/todo-notes-mcp)**（MCP 服务 + 一键安装器）
+- 希望 AI 直接读写待办？用配套的独立项目 **`todo-notes-mcp`**（MCP 服务 + 一键安装器）
 - 接口参考见该仓库的 `docs/api.md`
 
 ## 技术栈
@@ -50,7 +50,7 @@ npm run electron:build   # vite build + electron-builder（portable 单文件 ex
 
 ```
 旧版：%APPDATA%\todo-notes-app\Local Storage\leveldb\
-新版：%APPDATA%\todo-notes-app\date.json
+新版：%APPDATA%\todo-notes-app\data.json
 ```
 
 升级 / 回滚不会影响数据；换电脑时需要连同该目录一起拷贝。

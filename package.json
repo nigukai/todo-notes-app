@@ -2,7 +2,7 @@
   "name": "todo-notes-app",
   "version": "2.5.0",
   "description": "待办管理与便签",
-  "author": "Hermes",
+  "author": "nigukai",
   "main": "electron/main.js",
   "scripts": {
     "dev": "vite",
