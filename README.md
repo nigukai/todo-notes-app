@@ -49,7 +49,8 @@ npm run electron:build   # vite build + electron-builder（portable 单文件 ex
 ## 数据位置
 
 ```
-%APPDATA%\todo-notes-app\Local Storage\leveldb\
+旧版：%APPDATA%\todo-notes-app\Local Storage\leveldb\
+新版：%APPDATA%\todo-notes-app\date.json
 ```
 
 升级 / 回滚不会影响数据；换电脑时需要连同该目录一起拷贝。
